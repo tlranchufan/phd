@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Microthermometry Figure Studio</title>
+<link rel="stylesheet" href="./styles.css">
+<style>
+.micro-layout{display:grid;grid-template-columns:minmax(250px,320px) minmax(0,1fr);gap:1.2rem;max-width:1500px;align-items:start}
+.micro-layout h2{font-size:1.1rem;margin:0 0 .7rem}.micro-layout label{display:block;margin:.55rem 0}
+.micro-layout .toggle{display:flex}.micro-layout fieldset{margin:.8rem 0;min-width:0}
+.micro-drop{display:block;border:1px dashed #92a4b5;border-radius:8px;padding:.8rem;text-align:center;cursor:pointer;overflow-wrap:anywhere;background:#f8fafc}
+.micro-drop.over{background:#e0eef6}.micro-drop input{display:none}
+.micro-preview{min-width:0}.micro-preview canvas{display:block;width:100%;height:auto;border:1px solid var(--line);margin:1rem 0;touch-action:none;background:white}
+.micro-layout .status{font-size:.85rem;min-height:1em}.micro-layout button.active{color:#b91c1c;border-color:#b91c1c;background:#fff5f5}
+.micro-layout .actions{gap:.4rem}.micro-layout small{color:var(--muted)}.micro-layout .micro-title{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
+@media(max-width:850px){.micro-layout{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<nav class="site-nav" aria-label="Primary navigation">
+  <div class="nav-inner">
+    <a class="site-brand" href="./index.html">Data Processing Tools</a>
+    <div class="nav-links">
+        <a href="./index.html">Excel Processor</a>
+        <a href="./quicksheet.html">QuickSheet Builder</a>
+        <a href="./plotter.html">QuickSheet Plotter</a>
+        <a href="./extractor.html">Extractors</a>
+        <a href="./microthermometry.html" class="active" aria-current="page">Microthermometry</a>
+        <details class="nav-group">
+          <summary>Raman</summary>
+          <div class="nav-dropdown">
+          <a href="./raman-compiler.html">Compiler</a>
+          <a href="./raman-analysis.html">Processing Studio</a>
+          <a href="./raman.html">Comparative Plotter</a>
+          <a href="./raman-ratios.html">Peak Ratios</a>
+          </div>
+        </details>
+    </div>
+  </div>
+</nav>
+<header class="hero"><div><h1>Microthermometry Figure Studio</h1></div></header>
+<main class="container micro-layout">
+<section class="card">
+<label for="sample">Sample name</label><input id="sample" type="text" placeholder="Sample code">
+<fieldset><legend>Panel A</legend><label class="micro-drop" id="drop0"><span>Drop image A or browse</span><input type="file" id="file0" accept="image/*"></label><label for="temp0">Temperature (°C)</label><input id="temp0" type="text" inputmode="decimal"><div class="actions"><button id="detect0">Read temperature</button></div><div id="ocr0" class="status" role="status"></div></fieldset>
+<fieldset><legend>Panel B</legend><label class="micro-drop" id="drop1"><span>Drop image B or browse</span><input type="file" id="file1" accept="image/*"></label><label for="temp1">Temperature (°C)</label><input id="temp1" type="text" inputmode="decimal"><div class="actions"><button id="detect1">Read temperature</button></div><div id="ocr1" class="status" role="status"></div></fieldset>
+<label class="toggle"><input id="autoOCR" type="checkbox" checked> Automatically read temperature</label>
+<div class="actions"><button id="swap">Swap A / B</button><button id="reset">New sample</button></div>
+<label for="crop">Crop bottom metadata (%)</label><input id="crop" type="number" min="0" max="50" step="0.1" value="7.2">
+<fieldset><legend>Annotations</legend><div class="actions"><button id="draw" class="active" aria-pressed="true">Red line: on</button><button id="undo">Undo line</button><button id="clear">Clear added lines</button></div><label for="stroke">Line thickness (px)</label><input id="stroke" type="number" min="1" max="20" value="3"></fieldset>
+<details><summary>Help</summary><p>Drop two images, verify the detected temperatures, and drag on a panel to mark inclusions. Existing annotations and scale bars remain unchanged. OCR loads its engine and English model from external CDNs; image recognition takes place in your browser. Original images are not uploaded or modified.</p></details>
+</section>
+<section class="card micro-preview">
+<div class="micro-title"><h2>Preview</h2><div class="actions"><button id="copy" class="primary" disabled>Copy figure</button><button id="download" disabled>Save PNG</button></div></div>
+<canvas id="canvas" width="1880" height="878" aria-label="Two-panel microthermometry figure"></canvas>
+<div class="status" id="exportStatus" role="status"></div>
+<small>Word: 14.5 × 6.77 cm · A4 portrait, 2.54 cm margins · three figures with separate two-line captions (10 pt).</small>
+</section>
+</main>
+<script src="./microthermometry.js" defer></script>
+</body></html>
