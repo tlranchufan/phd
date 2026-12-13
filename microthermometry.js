@@ -21,9 +21,11 @@ function temperatureLabel(t){return t.trim()?t.trim().replace(/^-/, '−')+' °C
 const formulae=['NaCl','KCl','CaCl2','MgCl2','LiCl','NaF','KF','CaF2','LiF','NaBr','KBr','NaI','KI','Na2CO3','K2CO3','CaCO3','MgCO3','Li2CO3','NaHCO3','KHCO3','Na2SO4','K2SO4','CaSO4','MgSO4','Na3PO4','K3PO4','Ca3(PO4)2','Na2HPO4','NaH2PO4','H2O','CO2','SiO2','Al2O3','La2O3','Nd2O3','Yb2O3','Y2O3','NaOH','KOH','Ca(OH)2'];
 const subscriptDigits='₀₁₂₃₄₅₆₇₈₉';
 const formulaMap=new Map(formulae.map(f=>[f.toLowerCase(),f.replace(/\d/g,d=>subscriptDigits[Number(d)])]));
-const formulaPattern=new RegExp('(^|[^A-Za-z0-9₀-₉])('+formulae.map(f=>f.replace(/[.*+?^$\x7b\x7d()|[\]\\]/g,'\\function render(){')).sort((a,b)=>b.length-a.length).join('|')+')(?![A-Za-z0-9₀-₉])','gi');
+// All listed formulae contain only letters, digits and optional parentheses.
+const alternatives=formulae.slice().sort((a,b)=>b.length-a.length).map(f=>Array.from(f,c=>c==='('||c===')'?'\\'+c:/\d/.test(c)?'['+c+subscriptDigits[Number(c)]+']':c).join(''));
+const formulaPattern=new RegExp('(^|[^A-Za-z0-9₀-₉])('+alternatives.join('|')+')(?![A-Za-z0-9₀-₉])','gi');
 function formatSampleName(text){
-  return text.replace(formulaPattern,(_,prefix,formula)=>prefix+formulaMap.get(formula.toLowerCase()));
+  return text.replace(formulaPattern,(_,prefix,formula)=>prefix+formulaMap.get(formula.toLowerCase().replace(/[₀-₉]/g,d=>String(subscriptDigits.indexOf(d)))));
 }
 function render(){
   const crop=cropFraction();ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);ctx.fillStyle='#111';ctx.textBaseline='top';ctx.textAlign='left';ctx.font='bold 40px Arial';
