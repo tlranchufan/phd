@@ -48,7 +48,7 @@
 <fieldset><legend>Panel B</legend><label class="micro-drop" id="drop1"><span>Drop image B or browse</span><input type="file" id="file1" accept="image/*"></label><label for="temp1">Temperature (°C)</label><input id="temp1" type="text" inputmode="decimal"><div class="actions"><button id="detect1">Read temperature</button></div><div id="ocr1" class="status" role="status"></div></fieldset>
 <label class="toggle"><input id="autoOCR" type="checkbox" checked> Automatically read temperature</label>
 <div class="actions"><button id="swap">Swap A / B</button><button id="reset">New sample</button></div>
-<label for="crop">Crop bottom metadata (%)</label><input id="crop" type="number" min="0" max="50" step="0.1" value="7.2">
+<details><summary>Crop metadata</summary><label for="crop0">Panel A — override crop (%)</label><input id="crop0" type="number" min="0" max="50" step="0.1" placeholder="Auto"><div id="cropInfo0" class="status"></div><label for="crop1">Panel B — override crop (%)</label><input id="crop1" type="number" min="0" max="50" step="0.1" placeholder="Auto"><div id="cropInfo1" class="status"></div><button id="resetCrop" type="button">Reset to automatic</button></details>
 <fieldset><legend>Annotations</legend><div class="actions"><button id="draw" class="active" aria-pressed="true">Red line: on</button><button id="undo">Undo line</button><button id="clear">Clear added lines</button></div><label for="stroke">Line thickness (px)</label><input id="stroke" type="number" min="1" max="20" value="3"></fieldset>
 <details><summary>Help</summary><p>Drop two images, verify the detected temperatures, and drag on a panel to mark inclusions. Existing annotations and scale bars remain unchanged. OCR loads its engine and English model from external CDNs; image recognition takes place in your browser. Original images are not uploaded or modified.</p></details>
 </section>
@@ -66,5 +66,5 @@
   <div class="status" id="completedStatus" role="status"></div>
 </section>
 </main>
-<script src="./microthermometry.js?v=20261213-completed" defer></script>
+<script src="./microthermometry.js?v=20261213-adaptive-footer" defer></script>
 </body></html>
