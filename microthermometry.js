@@ -124,3 +124,102 @@ function png(){render();return new Promise((resolve,reject)=>canvas.toBlob(b=>b?
 $('download').onclick=async()=>{try{const blob=await png(),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=($('sample').value.trim().replace(/[^\p{L}\p{N}_.-]+/gu,'_')||'microthermometry')+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);$('exportStatus').textContent='PNG saved. Check width is 14.5 cm in Word.'}catch(e){$('exportStatus').textContent='PNG export failed.'}};
 $('copy').onclick=async()=>{try{if(!navigator.clipboard||!window.ClipboardItem)throw new Error('Clipboard unavailable');await navigator.clipboard.write([new ClipboardItem({'image/png':png()})]);$('exportStatus').textContent='Copied. Paste into Word; check width is 14.5 cm.'}catch(e){$('exportStatus').textContent='Clipboard unavailable or blocked — use Save PNG.'}};
 sync();
+
+// Independent completed figure editor; never changes the two-panel builder.
+(()=>{
+  const c=$('completedCanvas');if(!c)return;
+  const g=c.getContext('2d'),drop=$('completedDrop'),input=$('completedFile'),status=$('completedStatus');
+  let image=null,name='',lines=[],draft=null,revision=0,printSize=null;
+  function pngChunks(bytes){
+    if(bytes.length<8||[137,80,78,71,13,10,26,10].some((v,i)=>bytes[i]!==v))return [];
+    const chunks=[],v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    for(let o=8;o+12<=bytes.length;){
+      const len=v.getUint32(o),end=o+len+12;if(end>bytes.length)return [];
+      const type=String.fromCharCode(...bytes.subarray(o+4,o+8));
+      chunks.push({type,len,start:o,end});o=end;if(type==='IEND')break;
+    }
+    return chunks;
+  }
+  async function sourcePrintSize(file){
+    const bytes=new Uint8Array(await file.arrayBuffer()),v=new DataView(bytes.buffer);
+    const p=pngChunks(bytes).find(p=>p.type==='pHYs'&&p.len===9);
+    if(!p)return null;
+    const x=v.getUint32(p.start+8),y=v.getUint32(p.start+12);
+    if(!x||!y||bytes[p.start+16]!==1||v.getUint32(p.start+17)!==crc32(bytes.subarray(p.start+4,p.start+17)))return null;
+    return bytes.slice(p.start,p.end);
+  }
+  function physicalChunk(width){
+    const p=new Uint8Array(21),v=new DataView(p.buffer),ppm=Math.round(width/.145);
+    v.setUint32(0,9);p.set([112,72,89,115],4);v.setUint32(8,ppm);v.setUint32(12,ppm);p[16]=1;v.setUint32(17,crc32(p.subarray(4,17)));return p;
+  }
+  async function preservePrintSize(blob,p){
+    const a=new Uint8Array(await blob.arrayBuffer()),chunks=pngChunks(a);
+    if(!chunks.length)throw Error('Invalid PNG');
+    const parts=[a.slice(0,8)];
+    for(const ch of chunks){if(ch.type!=='pHYs')parts.push(a.slice(ch.start,ch.end));if(ch.type==='IHDR')parts.push(p);}
+    return new Blob(parts,{type:'image/png'});
+  }
+  function paint(l){
+    g.strokeStyle='#f00000';g.lineWidth=l.width;g.lineCap='round';g.beginPath();g.moveTo(l.x1,l.y1);g.lineTo(l.x2,l.y2);g.stroke();
+  }
+  function renderEdit(){
+    if(!image)return;g.clearRect(0,0,c.width,c.height);g.drawImage(image,0,0);
+    lines.forEach(paint);if(draft)paint(draft);
+    $('completedUndo').disabled=$('completedClear').disabled=!lines.length;
+  }
+  function pos(e){
+    const r=c.getBoundingClientRect(),sx=r.width/c.offsetWidth,sy=r.height/c.offsetHeight;
+    const x=(e.clientX-r.left-c.clientLeft*sx)*c.width/(c.clientWidth*sx);
+    const y=(e.clientY-r.top-c.clientTop*sy)*c.height/(c.clientHeight*sy);
+    return {x:limit(x,0,c.width),y:limit(y,0,c.height)};
+  }
+  c.addEventListener('pointerdown',e=>{
+    if(!image||draft||e.button!==0)return;const p=pos(e);
+    draft={x1:p.x,y1:p.y,x2:p.x,y2:p.y,width:limit(Number($('completedStroke').value)||3,1,20),pointer:e.pointerId};
+    c.setPointerCapture(e.pointerId);renderEdit();
+  });
+  c.addEventListener('pointermove',e=>{
+    if(!draft||e.pointerId!==draft.pointer)return;const p=pos(e);draft.x2=p.x;draft.y2=p.y;renderEdit();
+  });
+  c.addEventListener('pointerup',e=>{
+    if(!draft||e.pointerId!==draft.pointer)return;const p=pos(e);draft.x2=p.x;draft.y2=p.y;
+    if(Math.hypot(draft.x2-draft.x1,draft.y2-draft.y1)>1)lines.push(draft);draft=null;renderEdit();
+  });
+  c.addEventListener('pointercancel',()=>{draft=null;renderEdit()});
+  c.addEventListener('lostpointercapture',()=>{if(draft){draft=null;renderEdit()}});
+  $('completedUndo').onclick=()=>{lines.pop();draft=null;renderEdit()};
+  $('completedClear').onclick=()=>{lines=[];draft=null;renderEdit()};
+  async function loadCompleted(file){
+    if(!file)return;const rev=++revision;status.textContent='Loading image…';
+    $('completedCopy').disabled=$('completedSave').disabled=true;
+    const url=URL.createObjectURL(file);
+    try{
+      const im=new Image();im.src=url;await im.decode();
+      const p=await sourcePrintSize(file).catch(()=>null);if(rev!==revision)return;
+      image=im;name=file.name;lines=[];draft=null;printSize=p;
+      c.width=im.naturalWidth;c.height=im.naturalHeight;c.hidden=false;
+      drop.querySelector('span').textContent=name;
+      renderEdit();status.textContent='Drag to add red lines.';
+    }catch(e){if(rev===revision)status.textContent='Cannot read image — try PNG, JPEG or WebP.'}
+    finally{URL.revokeObjectURL(url);if(rev===revision)$('completedCopy').disabled=$('completedSave').disabled=!image}
+  }
+  input.onchange=()=>{loadCompleted(input.files[0]);input.value=''};
+  drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};
+  drop.ondragleave=()=>drop.classList.remove('over');
+  drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');loadCompleted(e.dataTransfer.files[0])};
+  function editedPng(){
+    // Export committed lines only; native pixel dimensions and source PNG resolution.
+    const pending=draft;draft=null;renderEdit();const p=printSize||physicalChunk(c.width);
+    const blob=new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('PNG unavailable')),'image/png'));
+    draft=pending;renderEdit();return blob.then(b=>preservePrintSize(b,p));
+  }
+  $('completedSave').onclick=async()=>{
+    const filename=(name.replace(/\.[^.]+$/,'')||'microthermometry')+'_edited.png';
+    try{const b=await editedPng(),url=URL.createObjectURL(b),a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);status.textContent='Edited PNG saved.'}
+    catch(e){status.textContent='PNG export failed.'}
+  };
+  $('completedCopy').onclick=async()=>{
+    try{if(!navigator.clipboard||!window.ClipboardItem)throw Error('Clipboard unavailable');await navigator.clipboard.write([new ClipboardItem({'image/png':editedPng()})]);status.textContent='Copied. Paste into Word.'}
+    catch(e){status.textContent='Clipboard unavailable or blocked — use Save PNG.'}
+  };
+})();
