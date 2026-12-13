@@ -1,10 +1,52 @@
 'use strict';
 const $=id=>document.getElementById(id), canvas=$('canvas'), ctx=canvas.getContext('2d');
 const W=1880,H=878,G=18,P=(W-G)/2,TOP=101,MAXH=H-TOP;
-const empty=()=>({image:null,name:'',temp:'',lines:[],revision:0,status:''});
+const empty=()=>({image:null,name:'',temp:'',lines:[],revision:0,status:'',footer:null,manualCrop:''});
 let panels=[empty(),empty()], history=[], rects=[], drawing=null, enabled=true;
 const limit=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
-function cropFraction(){return limit(Number($('crop').value)||0,0,50)/100}
+// Locate the original instrument's light-grey metadata strip, without assuming image size.
+function footerBoundary(scores,edges,start,height){
+  const n=scores.length,minRows=Math.max(8,Math.floor(height*.015)),tail=Math.max(3,Math.floor(height*.008));
+  const sum=new Float64Array(n+1),edgeSum=new Float64Array(n+1);
+  for(let i=0;i<n;i++){sum[i+1]=sum[i]+scores[i];edgeSum[i+1]=edgeSum[i]+edges[i]}
+  const avg=(a,b)=>(sum[b]-sum[a])/(b-a);
+  if(n<minRows+3||avg(Math.max(0,n-tail),n)<.85)return null;
+  for(let i=3;i<n-minRows;i++){
+    if(scores[i]<.85||avg(i-3,i)>.65||avg(i,n)<.55||(edgeSum[n]-edgeSum[i])/(n-i)<.75||avg(i,i+minRows)<.5)continue;
+    // Text must interrupt the otherwise uniform grey strip.
+    let textRows=0;for(let k=i;k<n;k++)if(scores[k]<.96)textRows++;
+    if(textRows<3)continue;
+    return start+i;
+  }
+  return null;
+}
+function findFooter(im){
+  const h=im.naturalHeight,w=im.naturalWidth,start=Math.floor(h*.60),sw=Math.min(w,256),sh=h-start;
+  const probe=document.createElement('canvas');probe.width=sw;probe.height=sh;
+  const g=probe.getContext('2d',{willReadFrequently:true});g.drawImage(im,0,start,w,sh,0,0,sw,sh);
+  const {data}=g.getImageData(0,0,sw,sh),scores=[],edges=[],edgeStart=Math.floor(sw*.9);
+  for(let y=0;y<sh;y++){
+    let count=0,edge=0;for(let x=0;x<sw;x++){
+      const k=(y*sw+x)*4;
+      if(Math.max(Math.abs(data[k]-211),Math.abs(data[k+1]-211),Math.abs(data[k+2]-211))<=12&&data[k+3]>=250){count++;if(x>=edgeStart)edge++}
+    }
+    scores.push(count/sw);edges.push(edge/(sw-edgeStart));
+  }
+  return footerBoundary(scores,edges,start,h);
+}
+function cropFraction(p){
+  if(p.manualCrop!=='')return limit(Number(p.manualCrop)||0,0,50)/100;
+  return p.image&&p.footer!==null?(p.image.naturalHeight-p.footer)/p.image.naturalHeight:0;
+}
+function updateCropInfo(){
+  panels.forEach((p,i)=>{
+    const input=$('crop'+i),info=$('cropInfo'+i);
+    const auto=p.image&&p.footer!==null?100*(p.image.naturalHeight-p.footer)/p.image.naturalHeight:null;
+    input.placeholder=auto===null?'Auto':auto.toFixed(2)+' (auto)';
+    info.textContent=!p.image?'':p.manualCrop!==''?'Manual crop: '+(100*cropFraction(p)).toFixed(2)+'%':auto!==null?'Detected footer: '+auto.toFixed(2)+'%':'No footer detected — adjust manually if needed.';
+  });
+}
+
 function geometry(im,i,crop){
   const x=i*(P+G), sourceW=im?.naturalWidth||P, sourceH=im?.naturalHeight||MAXH;
   const scale=Math.min(P/sourceW,MAXH/(sourceH*(1-crop)));
@@ -28,11 +70,11 @@ function formatSampleName(text){
   return text.replace(formulaPattern,(_,prefix,formula)=>prefix+formulaMap.get(formula.toLowerCase().replace(/[₀-₉]/g,d=>String(subscriptDigits.indexOf(d)))));
 }
 function render(){
-  const crop=cropFraction();ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);ctx.fillStyle='#111';ctx.textBaseline='top';ctx.textAlign='left';ctx.font='bold 40px Arial';
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);ctx.fillStyle='#111';ctx.textBaseline='top';ctx.textAlign='left';ctx.font='bold 40px Arial';
   ctx.fillText(formatSampleName($('sample').value.trim()),0,6,W);
   rects=[];
   panels.forEach((p,i)=>{
-    const x=i*(P+G),r=geometry(p.image,i,crop);rects.push(r);
+    const crop=cropFraction(p),x=i*(P+G),r=geometry(p.image,i,crop);rects.push(r);
     ctx.fillStyle='#111';ctx.textAlign='left';ctx.font='bold 34px Arial';ctx.fillText('AB'[i],x,61);
     ctx.textAlign='right';ctx.font='34px Arial';ctx.fillText(temperatureLabel(p.temp),x+P,61,P-60);ctx.textAlign='left';
     if(p.image){
@@ -46,6 +88,7 @@ function render(){
 }
 function sync(){
   panels.forEach((p,i)=>{$('drop'+i).querySelector('span').textContent=p.name||('Drop image '+'AB'[i]+' or browse');$('temp'+i).value=p.temp;$('ocr'+i).textContent=p.status;});
+  panels.forEach((p,i)=>{$('crop'+i).value=p.manualCrop});updateCropInfo();
   render();
 }
 function point(e){const b=canvas.getBoundingClientRect();return {x:(e.clientX-b.left)*W/b.width,y:(e.clientY-b.top)*H/b.height}}
@@ -63,13 +106,15 @@ $('undo').onclick=()=>{if(history.length)history.pop().lines.pop();render()};
 $('clear').onclick=()=>{panels.forEach(p=>p.lines=[]);history=[];drawing=null;render()};
 $('swap').onclick=()=>{drawing=null;panels.reverse();sync()};
 $('reset').onclick=()=>{drawing=null;panels=[empty(),empty()];history=[];$('sample').value='';$('exportStatus').textContent='';sync()};
-['sample','crop'].forEach(id=>$(id).addEventListener('input',render));
+$('sample').addEventListener('input',render);
+for(let i=0;i<2;i++)$('crop'+i).addEventListener('input',e=>{panels[i].manualCrop=e.target.value;updateCropInfo();render()});
+$('resetCrop').onclick=()=>{panels.forEach(p=>p.manualCrop='');sync()};
 async function load(i,file){
   if(!file)return;
   const previous=panels[i],p=empty();panels[i]=p;history=history.filter(x=>x!==previous);drawing=null;
   p.name=file.name;p.status='Loading image…';sync();
   const url=URL.createObjectURL(file);
-  try{const im=new Image();im.src=url;await im.decode();if(!panels.includes(p))return;p.image=im;p.status='';sync();if($('autoOCR').checked)detect(p)}
+  try{const im=new Image();im.src=url;await im.decode();if(!panels.includes(p))return;p.image=im;try{p.footer=findFooter(im)}catch(e){p.footer=null}p.status='';sync();if($('autoOCR').checked)detect(p)}
   catch(e){if(panels.includes(p)){p.status='Cannot read image — try PNG, JPEG or WebP';sync()}}
   finally{URL.revokeObjectURL(url)}
 }
@@ -100,9 +145,10 @@ function detect(p){
   queue=queue.catch(()=>{}).then(async()=>{
     if(!panels.includes(p)||p.revision!==rev)return;
     try{
-      const im=p.image,w=im.naturalWidth,h=im.naturalHeight,y=Math.floor(h*.92),cw=Math.floor(w*.65),ch=h-y;
-      const part=document.createElement('canvas');part.width=cw*2;part.height=ch*2;
-      const pc=part.getContext('2d');pc.filter='grayscale(1) contrast(1.7)';pc.drawImage(im,0,y,cw,ch,0,0,part.width,part.height);
+      const im=p.image,w=im.naturalWidth,h=im.naturalHeight,y=p.footer!==null?p.footer:Math.floor(h*.75),ch=h-y;
+      const scale=Math.min(3,Math.max(1,3000/w));
+      const part=document.createElement('canvas');part.width=Math.round(w*scale);part.height=Math.round(ch*scale);
+      const pc=part.getContext('2d');pc.filter='grayscale(1) contrast(1.7)';pc.drawImage(im,0,y,w,ch,0,0,part.width,part.height);
       const worker=await getOCR(),{data}=await worker.recognize(part);
       if(!panels.includes(p)||p.revision!==rev)return;
       const value=parseTemperature(data.text);
