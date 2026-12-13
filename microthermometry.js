@@ -175,7 +175,8 @@ sync();
 (()=>{
   const c=$('completedCanvas');if(!c)return;
   const g=c.getContext('2d'),drop=$('completedDrop'),input=$('completedFile'),status=$('completedStatus');
-  let image=null,name='',lines=[],draft=null,revision=0,printSize=null;
+  let image=null,name='',lines=[],draft=null,revision=0,printSize=null,editableTemps=false;
+  const tempFields=[$('completedTempA'),$('completedTempB')];
   function pngChunks(bytes){
     if(bytes.length<8||[137,80,78,71,13,10,26,10].some((v,i)=>bytes[i]!==v))return [];
     const chunks=[],v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
@@ -208,9 +209,54 @@ sync();
   function paint(l){
     g.strokeStyle='#f00000';g.lineWidth=l.width;g.lineCap='round';g.beginPath();g.moveTo(l.x1,l.y1);g.lineTo(l.x2,l.y2);g.stroke();
   }
+  // Only edit the white temperature-label band of a Studio-layout export.
+  function correctionLayout(width,height){
+    const scale=width/W;
+    if(!Number.isFinite(scale)||scale<=0||Math.abs(height-H*scale)>Math.max(2,height*.003))return null;
+    return {scale,panels:[0,1].map(i=>({left:i*(P+G)+60,right:i*(P+G)+P,top:56,bottom:TOP,y:61}))};
+  }
+  function hasStudioHeader(){
+    const layout=correctionLayout(c.width,c.height);if(!layout)return false;
+    // Require the original white header, not a micrograph or a different figure layout.
+    const s=layout.scale;
+    try{
+      const band=g.getImageData(0,Math.round(56*s),c.width,Math.max(1,Math.floor(44*s))).data;
+      let white=0,opaque=0;
+      for(let i=0;i<band.length;i+=4){if(band[i+3]>=250){opaque++;if(Math.min(band[i],band[i+1],band[i+2])>=245)white++}}
+      return opaque>=band.length/4*.99&&white>=opaque*.85;
+    }catch(e){return false}
+  }
+  function correctedTemperature(value){
+    const t=value.trim().replace(/[−–—]/g,'-').replace(/\s*°\s*C\s*$/i,'').trim();
+    if(!t)return {valid:true,text:''};
+    if(!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(t))return {valid:false,text:''};
+    return {valid:true,text:temperatureLabel(t)};
+  }
+  function paintTemperatureCorrections(){
+    if(!editableTemps)return;
+    const layout=correctionLayout(c.width,c.height);if(!layout)return;
+    g.save();g.scale(layout.scale,layout.scale);
+    tempFields.forEach((field,i)=>{
+      const value=correctedTemperature(field.value),r=layout.panels[i];
+      if(!value.valid||!value.text)return;
+      // Leave the sample name, A/B identifiers, scale bars and micrographs untouched.
+      g.save();g.beginPath();g.rect(r.left,r.top,r.right-r.left,r.bottom-r.top);g.clip();
+      g.fillStyle='#fff';g.fillRect(r.left,r.top,r.right-r.left,r.bottom-r.top);
+      g.fillStyle='#111';g.textBaseline='top';g.textAlign='right';g.font='34px Arial';
+      g.fillText(value.text,r.right,r.y,r.right-r.left);g.restore();
+    });g.restore();
+  }
+  function updateTemperatureControls(){
+    const invalid=editableTemps&&tempFields.some(field=>!correctedTemperature(field.value).valid);
+    $('completedTemps').disabled=!editableTemps;
+    $('completedTempStatus').textContent=!image?'':!editableTemps?'Temperature correction is available for Studio-layout figures with a white header.':invalid?'Enter a valid temperature in °C, or leave blank to keep the original.':'Blank fields keep the original label. Verify corrections against your original measurement.';
+    $('completedCopy').disabled=$('completedSave').disabled=!image||invalid;
+  }
+  tempFields.forEach(field=>field.addEventListener('input',()=>{renderEdit();updateTemperatureControls()}));
+  $('completedTempReset').onclick=()=>{tempFields.forEach(field=>field.value='');renderEdit();updateTemperatureControls()};
   function renderEdit(){
     if(!image)return;g.clearRect(0,0,c.width,c.height);g.drawImage(image,0,0);
-    lines.forEach(paint);if(draft)paint(draft);
+    paintTemperatureCorrections();lines.forEach(paint);if(draft)paint(draft);
     $('completedUndo').disabled=$('completedClear').disabled=!lines.length;
   }
   function pos(e){
@@ -245,9 +291,12 @@ sync();
       image=im;name=file.name;lines=[];draft=null;printSize=p;
       c.width=im.naturalWidth;c.height=im.naturalHeight;c.hidden=false;
       drop.querySelector('span').textContent=name;
-      renderEdit();status.textContent='Drag to add red lines.';
+      tempFields.forEach(field=>field.value='');
+      g.clearRect(0,0,c.width,c.height);g.drawImage(image,0,0);
+      editableTemps=hasStudioHeader();
+      renderEdit();updateTemperatureControls();status.textContent='Drag to add red lines.';
     }catch(e){if(rev===revision)status.textContent='Cannot read image — try PNG, JPEG or WebP.'}
-    finally{URL.revokeObjectURL(url);if(rev===revision)$('completedCopy').disabled=$('completedSave').disabled=!image}
+    finally{URL.revokeObjectURL(url);if(rev===revision)updateTemperatureControls()}
   }
   input.onchange=()=>{loadCompleted(input.files[0]);input.value=''};
   drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};
