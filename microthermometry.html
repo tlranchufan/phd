@@ -16,6 +16,7 @@
 .micro-layout .actions{gap:.4rem}.micro-layout small{color:var(--muted)}.micro-layout .micro-title{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
 @media(max-width:850px){.micro-layout{grid-template-columns:1fr}}
 .micro-completed{grid-column:1/-1}.micro-completed canvas[hidden]{display:none}.micro-completed canvas{max-width:1100px;margin:1rem auto;cursor:crosshair}.completed-actions{align-items:center;margin-top:.7rem}.completed-actions label{display:flex;align-items:center;gap:.45rem;margin:0}.completed-actions input[type=number]{width:76px;margin:0}
+.completed-temp-fields{display:flex;flex-wrap:wrap;align-items:flex-end;gap:.7rem}.completed-temp-fields label{flex:1 1 150px;margin:0}.completed-temp-fields input{max-width:260px}.micro-completed #completedTemps{margin-top:1rem}
 </style>
 </head>
 <body>
@@ -62,9 +63,17 @@
   <div class="micro-title"><h2 id="completedHeading">Edit completed figure</h2><div class="actions"><button id="completedCopy" class="primary" disabled>Copy figure</button><button id="completedSave" disabled>Save PNG</button></div></div>
   <label class="micro-drop" id="completedDrop"><span>Drop completed figure or browse</span><input type="file" id="completedFile" accept="image/*"></label>
   <div class="actions completed-actions"><button id="completedUndo" disabled>Undo line</button><button id="completedClear" disabled>Clear added lines</button><label for="completedStroke">Line thickness (px) <input type="number" id="completedStroke" min="1" max="20" value="3"></label></div>
+  <fieldset id="completedTemps" disabled><legend>Correct temperature labels</legend>
+    <div class="completed-temp-fields">
+      <label for="completedTempA">Panel A (°C)<input id="completedTempA" type="text" inputmode="decimal" placeholder="Keep original" autocomplete="off"></label>
+      <label for="completedTempB">Panel B (°C)<input id="completedTempB" type="text" inputmode="decimal" placeholder="Keep original" autocomplete="off"></label>
+      <button id="completedTempReset" type="button">Restore original temperatures</button>
+    </div>
+    <div id="completedTempStatus" class="status" role="status"></div>
+  </fieldset>
   <canvas id="completedCanvas" width="1880" height="878" aria-label="Completed figure annotation canvas" hidden></canvas>
   <div class="status" id="completedStatus" role="status"></div>
 </section>
 </main>
-<script src="./microthermometry.js?v=20261213-adaptive-footer" defer></script>
+<script src="./microthermometry.js?v=20261213-temperature-editor" defer></script>
 </body></html>
